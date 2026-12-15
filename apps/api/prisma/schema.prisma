@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  SUPER_ADMIN
+  ADMIN
+  HR_MANAGER
+  DEPT_MANAGER
+  TEAM_LEADER
+  EMPLOYEE
+}
+
+enum DepartmentType {
+  TELECALLING
+  DIGITAL_MARKETING
+  IT_DEV
+  HR_ADMIN
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  PROBATION
+  ON_NOTICE
+  INACTIVE
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  code      String   @unique
+  logoUrl   String?
+  timezone  String   @default("Asia/Kolkata")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branches    Branch[]
+  departments Department[]
+  employees   Employee[]
+  auditLogs   AuditLog[]
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  code      String
+  address   String?
+  timezone  String   @default("Asia/Kolkata")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  allowedIps BranchIp[]
+  employees  Employee[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model BranchIp {
+  id        String   @id @default(cuid())
+  branchId  String
+  cidr      String   // e.g. "203.0.113.10/32" or "192.168.1.0/24"
+  label     String   // e.g. "HQ Primary Fiber"
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, isActive])
+}
+
+model Department {
+  id        String         @id @default(cuid())
+  companyId String
+  name      String
+  type      DepartmentType
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  code        RoleCode @unique
+  name        String
+  description String?
+  permissions Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users User[]
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  mobile       String?   @unique
+  passwordHash String
+  roleId       String
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  role      Role       @relation(fields: [roleId], references: [id])
+  employee  Employee?
+  sessions  Session[]
+  otpCodes  OtpCode[]
+  auditLogs AuditLog[]
+
+  @@index([roleId])
+}
+
+model Employee {
+  id                 String           @id @default(cuid())
+  companyId          String
+  userId             String           @unique
+  branchId           String
+  departmentId       String
+  reportingManagerId String?
+  employeeCode       String           @unique // e.g. JPL-0001
+  firstName          String
+  lastName           String
+  designation        String
+  joiningDate        DateTime
+  status             EmploymentStatus @default(ACTIVE)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  company          Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch           Branch     @relation(fields: [branchId], references: [id])
+  department       Department @relation(fields: [departmentId], references: [id])
+  reportingManager Employee?  @relation("ManagerToReport", fields: [reportingManagerId], references: [id])
+  directReports    Employee[] @relation("ManagerToReport")
+
+  @@index([companyId, departmentId])
+  @@index([branchId])
+  @@index([reportingManagerId])
+}
+
+model Session {
+  id               String   @id @default(cuid())
+  userId           String
+  refreshTokenHash String   @unique
+  deviceId         String?
+  platform         String?  // web | android | ios
+  fcmToken         String?
+  ipAddress        String?
+  userAgent        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}
+
+model OtpCode {
+  id        String    @id @default(cuid())
+  userId    String
+  purpose   String    // LOGIN | PASSWORD_RESET
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  companyId  String
+  actorId    String?
+  action     String   // e.g. "EMPLOYEE_CREATED", "ATTENDANCE_CORRECTED"
+  entityType String
+  entityId   String
+  beforeJson Json?
+  afterJson  Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+}
