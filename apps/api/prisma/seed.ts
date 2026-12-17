@@ -80,6 +80,36 @@ async function main() {
     });
   }
 
+  // 4b. Seed Default Shift & Sample Holiday
+  const generalShift = await prisma.shift.upsert({
+    where: { companyId_name: { companyId: company.id, name: 'General Shift' } },
+    update: {},
+    create: {
+      companyId: company.id,
+      name: 'General Shift',
+      startTime: '09:30',
+      endTime: '18:30',
+      graceMinutes: 15,
+      breakMinutes: 60,
+      overtimeAfterMinutes: 480,
+      weeklyOffDays: [0],
+    },
+  });
+
+  const existingHoliday = await prisma.holidayCalendar.findFirst({
+    where: { companyId: company.id, name: 'Republic Day' },
+  });
+  if (!existingHoliday) {
+    await prisma.holidayCalendar.create({
+      data: {
+        companyId: company.id,
+        name: 'Republic Day',
+        date: new Date('2027-01-26T00:00:00.000Z'),
+        isOptional: false,
+      },
+    });
+  }
+
   // 5. Seed Initial Super Admin (Ganesh)
   const superAdminRole = await prisma.role.findUniqueOrThrow({
     where: { code: RoleCode.SUPER_ADMIN },
@@ -107,6 +137,7 @@ async function main() {
       userId: adminUser.id,
       branchId: branch.id,
       departmentId: hrDept.id,
+      shiftId: generalShift.id,
       employeeCode: 'JPL-0001',
       firstName: 'Ganesh',
       lastName: 'Admin',

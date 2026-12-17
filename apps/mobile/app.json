@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Smart HRMS",
+    "slug": "japali-smart-hrms",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/japali-logo.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/japali-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FCF8F2"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.japali.smarthrms"
+    },
+    "android": {
+      "package": "com.japali.smarthrms",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/japali-logo.png",
+        "backgroundColor": "#FCF8F2"
+      }
+    }
+  }
+}

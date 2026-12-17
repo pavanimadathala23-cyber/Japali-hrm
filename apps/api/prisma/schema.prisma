@@ -30,6 +30,60 @@ enum EmploymentStatus {
   INACTIVE
 }
 
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  HALF_DAY
+  ABSENT
+  ON_LEAVE
+}
+
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EARNED
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum DocumentCategory {
+  ID_PROOF
+  CERTIFICATE
+  OFFER_LETTER
+  APPOINTMENT_LETTER
+  EXPERIENCE_LETTER
+  SALARY_SLIP
+  LEAVE_ATTACHMENT
+}
+
+enum TaskStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  REJECTED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
 model Company {
   id        String   @id @default(cuid())
   name      String
@@ -42,7 +96,13 @@ model Company {
 
   branches    Branch[]
   departments Department[]
+  shifts      Shift[]
+  holidays    HolidayCalendar[]
   employees   Employee[]
+  attendance  AttendanceRecord[]
+  leavePolicies LeavePolicy[]
+  projects      Project[]
+  tasks         Task[]
   auditLogs   AuditLog[]
 }
 
@@ -57,8 +117,9 @@ model Branch {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company    Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   allowedIps BranchIp[]
+  holidays   HolidayCalendar[]
   employees  Employee[]
 
   @@unique([companyId, code])
@@ -90,6 +151,8 @@ model Department {
 
   company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employees Employee[]
+  projects  Project[]
+  tasks     Task[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -118,11 +181,12 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  role      Role       @relation(fields: [roleId], references: [id])
-  employee  Employee?
-  sessions  Session[]
-  otpCodes  OtpCode[]
-  auditLogs AuditLog[]
+  role         Role           @relation(fields: [roleId], references: [id])
+  employee     Employee?
+  sessions     Session[]
+  otpCodes     OtpCode[]
+  loginHistory LoginHistory[]
+  auditLogs    AuditLog[]
 
   @@index([roleId])
 }
@@ -133,6 +197,7 @@ model Employee {
   userId             String           @unique
   branchId           String
   departmentId       String
+  shiftId            String?
   reportingManagerId String?
   employeeCode       String           @unique // e.g. JPL-0001
   firstName          String
@@ -147,12 +212,35 @@ model Employee {
   user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   branch           Branch     @relation(fields: [branchId], references: [id])
   department       Department @relation(fields: [departmentId], references: [id])
-  reportingManager Employee?  @relation("ManagerToReport", fields: [reportingManagerId], references: [id])
-  directReports    Employee[] @relation("ManagerToReport")
+  shift            Shift?     @relation(fields: [shiftId], references: [id])
+  reportingManager Employee?         @relation("ManagerToReport", fields: [reportingManagerId], references: [id])
+  directReports    Employee[]        @relation("ManagerToReport")
+  history          EmployeeHistory[]
+  attendance       AttendanceRecord[]
+  corrections      AttendanceCorrectionRequest[]
+  leaveBalances    LeaveBalance[]
+  leaveRequests    LeaveRequest[]
+  documents        EmployeeDocument[]
+  assignedTasks    Task[]            @relation("TaskAssignee")
+  createdTasks     Task[]            @relation("TaskCreator")
 
   @@index([companyId, departmentId])
   @@index([branchId])
   @@index([reportingManagerId])
+}
+
+model EmployeeHistory {
+  id          String   @id @default(cuid())
+  employeeId  String
+  eventType   String   // ONBOARDED | TRANSFER | PROMOTION | STATUS_CHANGE | UPDATED
+  summary     String
+  detailsJson Json?
+  changedById String?
+  createdAt   DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, createdAt])
 }
 
 model Session {
@@ -187,6 +275,22 @@ model OtpCode {
   @@index([userId, purpose])
 }
 
+model LoginHistory {
+  id        String   @id @default(cuid())
+  userId    String?
+  identifier String
+  success   Boolean
+  ipAddress String?
+  userAgent String?
+  platform  String?
+  reason    String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
 model AuditLog {
   id         String   @id @default(cuid())
   companyId  String
@@ -204,4 +308,462 @@ model AuditLog {
 
   @@index([companyId, createdAt])
   @@index([entityType, entityId])
+}
+
+model Shift {
+  id                   String   @id @default(cuid())
+  companyId            String
+  name                 String
+  startTime            String   // HH:MM (24h)
+  endTime              String   // HH:MM (24h)
+  graceMinutes         Int      @default(15)
+  breakMinutes         Int      @default(60)
+  overtimeAfterMinutes Int      @default(480)
+  weeklyOffDays        Int[]    @default([0]) // 0 = Sunday .. 6 = Saturday
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  company    Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees  Employee[]
+  attendance AttendanceRecord[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model HolidayCalendar {
+  id         String   @id @default(cuid())
+  companyId  String
+  branchId   String?
+  name       String
+  date       DateTime @db.Date
+  isOptional Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch  Branch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, date, branchId])
+  @@index([companyId, date])
+}
+
+model AttendanceRecord {
+  id                String           @id @default(cuid())
+  companyId         String
+  employeeId        String
+  shiftId           String?
+  date              DateTime         @db.Date
+  checkInAt         DateTime?
+  checkOutAt        DateTime?
+  checkInIp         String?
+  checkOutIp        String?
+  deviceId          String?
+  status            AttendanceStatus @default(PRESENT)
+  lateMinutes       Int              @default(0)
+  earlyLeaveMinutes Int              @default(0)
+  totalBreakMinutes Int              @default(0)
+  totalWorkMinutes  Int              @default(0)
+  overtimeMinutes   Int              @default(0)
+  notes             String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift    Shift?            @relation(fields: [shiftId], references: [id])
+  breaks   AttendanceBreak[]
+
+  @@unique([employeeId, date])
+  @@index([companyId, date])
+  @@index([employeeId, status])
+}
+
+model AttendanceBreak {
+  id           String    @id @default(cuid())
+  attendanceId String
+  startedAt    DateTime
+  endedAt      DateTime?
+  durationMins Int       @default(0)
+
+  attendance AttendanceRecord @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  @@index([attendanceId])
+}
+
+model AttendanceCorrectionRequest {
+  id                  String           @id @default(cuid())
+  companyId           String
+  employeeId          String
+  date                DateTime         @db.Date
+  requestedCheckInAt  DateTime?
+  requestedCheckOutAt DateTime?
+  reason              String
+  status              CorrectionStatus @default(PENDING)
+  reviewedById        String?
+  reviewNote          String?
+  reviewedAt          DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([employeeId, date])
+}
+
+model LeavePolicy {
+  id                        String    @id @default(cuid())
+  companyId                 String
+  leaveType                 LeaveType
+  annualLimit               Int
+  requiresDocumentAfterDays Int       @default(3)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, leaveType])
+}
+
+model LeaveBalance {
+  id         String    @id @default(cuid())
+  employeeId String
+  year       Int
+  leaveType  LeaveType
+  allocated  Float
+  used       Float     @default(0)
+  updatedAt  DateTime  @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, year, leaveType])
+}
+
+model LeaveRequest {
+  id            String      @id @default(cuid())
+  companyId     String
+  employeeId    String
+  leaveType     LeaveType
+  startDate     DateTime    @db.Date
+  endDate       DateTime    @db.Date
+  totalDays     Float
+  reason        String
+  attachmentKey String?
+  status        LeaveStatus @default(PENDING)
+  reviewedById  String?
+  reviewNote    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([employeeId, startDate, endDate])
+}
+
+model EmployeeDocument {
+  id           String           @id @default(cuid())
+  companyId    String
+  employeeId   String
+  category     DocumentCategory
+  fileName     String
+  mimeType     String
+  storageKey   String           @unique
+  uploadedById String
+  createdAt    DateTime         @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, employeeId])
+}
+
+model Project {
+  id           String   @id @default(cuid())
+  companyId    String
+  departmentId String?
+  name         String
+  description  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id])
+  tasks      Task[]
+
+  @@index([companyId])
+}
+
+model Task {
+  id           String       @id @default(cuid())
+  companyId    String
+  projectId    String?
+  departmentId String?
+  assigneeId   String?
+  createdById  String
+  title        String
+  description  String?
+  priority     TaskPriority @default(MEDIUM)
+  status       TaskStatus   @default(NEW)
+  dueAt        DateTime?
+  completedAt  DateTime?
+  isOverdue    Boolean      @default(false)
+  reviewNote   String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project     Project?         @relation(fields: [projectId], references: [id])
+  department  Department?      @relation(fields: [departmentId], references: [id])
+  assignee    Employee?        @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  createdBy   Employee         @relation("TaskCreator", fields: [createdById], references: [id])
+  comments    TaskComment[]
+  attachments TaskAttachment[]
+
+  @@index([companyId, status])
+  @@index([assigneeId, status])
+  @@index([departmentId])
+}
+
+model TaskComment {
+  id        String   @id @default(cuid())
+  taskId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model TaskAttachment {
+  id         String   @id @default(cuid())
+  taskId     String
+  fileName   String
+  storageKey String
+  createdAt  DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model TelecallingLead {
+  id             String    @id @default(cuid())
+  companyId      String
+  assignedToId   String?
+  name           String
+  phone          String
+  source         String?
+  status         String    @default("NEW") // NEW | CONTACTED | FOLLOW_UP | CONVERTED | LOST
+  nextFollowUpAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  callLogs TelecallingCallLog[]
+
+  @@index([companyId, status])
+  @@index([assignedToId])
+}
+
+model TelecallingCallLog {
+  id              String   @id @default(cuid())
+  leadId          String
+  employeeId      String
+  outcome         String
+  durationSeconds Int      @default(0)
+  notes           String?
+  calledAt        DateTime @default(now())
+
+  lead TelecallingLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([employeeId, calledAt])
+}
+
+model MarketingCampaign {
+  id           String    @id @default(cuid())
+  companyId    String
+  clientName   String
+  campaignName String
+  channel      String
+  startDate    DateTime  @db.Date
+  endDate      DateTime? @db.Date
+  status       String    @default("ACTIVE")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  deliverables MarketingDeliverable[]
+
+  @@index([companyId, status])
+}
+
+model MarketingDeliverable {
+  id              String   @id @default(cuid())
+  campaignId      String
+  title           String
+  deliverableType String
+  status          String   @default("PLANNED")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  campaign MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+}
+
+model ItTicket {
+  id          String   @id @default(cuid())
+  companyId   String
+  projectId   String?
+  reporterId  String
+  title       String
+  ticketType  String   @default("BUG")
+  severity    String   @default("MEDIUM")
+  status      String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED | CLOSED
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId, status])
+}
+
+model ItDeploymentLog {
+  id          String   @id @default(cuid())
+  companyId   String
+  projectId   String?
+  deployedBy  String
+  version     String
+  environment String
+  status      String
+  commitSha   String?
+  notes       String?
+  deployedAt  DateTime @default(now())
+
+  @@index([companyId, environment])
+}
+
+model KpiDefinition {
+  id               String   @id @default(cuid())
+  companyId        String
+  departmentId     String
+  name             String
+  targetValue      Float
+  unit             String
+  weightagePercent Float
+  createdAt        DateTime @default(now())
+
+  @@index([companyId, departmentId])
+}
+
+model PerformanceGoal {
+  id              String   @id @default(cuid())
+  companyId       String
+  employeeId      String
+  title           String
+  targetDate      DateTime @db.Date
+  progressPercent Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([employeeId])
+}
+
+model PerformanceReview {
+  id           String   @id @default(cuid())
+  companyId    String
+  employeeId   String
+  reviewerId   String
+  periodType   String   // MONTHLY | QUARTERLY
+  periodLabel  String   // e.g. "2026-12" or "2026-Q4"
+  score        Float
+  feedback     String
+  createdAt    DateTime @default(now())
+
+  @@index([companyId, employeeId])
+  @@index([periodLabel])
+}
+
+model SalaryStructure {
+  id                 String   @id @default(cuid())
+  companyId          String
+  employeeId         String   @unique
+  basicPay           Float
+  hra                Float    @default(0)
+  allowances         Float    @default(0)
+  fixedDeductions    Float    @default(0)
+  overtimeHourlyRate Float    @default(0)
+  updatedAt          DateTime @updatedAt
+  createdAt          DateTime @default(now())
+
+  @@index([companyId])
+}
+
+model PayrollRun {
+  id          String    @id @default(cuid())
+  companyId   String
+  year        Int
+  month       Int
+  status      String    @default("FINALIZED") // DRAFT | FINALIZED | PAID
+  runById     String
+  totalNetPay Float     @default(0)
+  finalizedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  payslips Payslip[]
+
+  @@unique([companyId, year, month])
+}
+
+model Payslip {
+  id                  String   @id @default(cuid())
+  payrollRunId        String
+  companyId           String
+  employeeId          String
+  year                Int
+  month               Int
+  grossFixed          Float
+  overtimePay         Float    @default(0)
+  bonus               Float    @default(0)
+  attendanceDeduction Float    @default(0)
+  totalEarnings       Float
+  totalDeductions     Float
+  netPay              Float
+  pdfStorageKey       String?
+  createdAt           DateTime @default(now())
+
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollRunId, employeeId])
+  @@index([companyId, employeeId])
+}
+
+model Announcement {
+  id           String   @id @default(cuid())
+  companyId    String
+  departmentId String?
+  branchId     String?
+  createdById  String
+  title        String
+  message      String
+  createdAt    DateTime @default(now())
+
+  @@index([companyId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  companyId String
+  userId    String
+  title     String
+  body      String
+  category  String    @default("GENERAL") // ATTENDANCE | LEAVE | TASK | PAYROLL | ANNOUNCEMENT
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([companyId, createdAt])
 }
