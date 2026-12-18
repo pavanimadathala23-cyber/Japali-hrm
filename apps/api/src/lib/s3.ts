@@ -37,12 +37,14 @@ export async function uploadBufferToS3(
   key: string,
   body: Buffer,
   contentType: string,
+  contentEncoding?: string,
 ): Promise<void> {
   const command = new PutObjectCommand({
     Bucket: bucket,
     Key: key,
     Body: body,
     ContentType: contentType,
+    ContentEncoding: contentEncoding,
   });
   await s3Client.send(command);
 }

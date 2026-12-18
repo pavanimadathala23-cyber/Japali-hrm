@@ -464,15 +464,18 @@ model LeaveRequest {
 }
 
 model EmployeeDocument {
-  id           String           @id @default(cuid())
-  companyId    String
-  employeeId   String
-  category     DocumentCategory
-  fileName     String
-  mimeType     String
-  storageKey   String           @unique
-  uploadedById String
-  createdAt    DateTime         @default(now())
+  id              String           @id @default(cuid())
+  companyId       String
+  employeeId      String
+  category        DocumentCategory
+  fileName        String
+  mimeType        String
+  storageKey      String           @unique
+  originalSize    Int?
+  compressedSize  Int?
+  contentEncoding String?
+  uploadedById    String
+  createdAt       DateTime         @default(now())
 
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 

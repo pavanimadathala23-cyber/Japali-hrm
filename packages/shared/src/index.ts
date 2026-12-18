@@ -530,6 +530,27 @@ export const createAnnouncementSchema = z.object({
 
 export type CreateAnnouncementInput = z.infer<typeof createAnnouncementSchema>;
 
+export enum ReportType {
+  ATTENDANCE = 'ATTENDANCE',
+  WORKING_HOURS = 'WORKING_HOURS',
+  LATE_ARRIVALS = 'LATE_ARRIVALS',
+  LEAVE = 'LEAVE',
+  OVERTIME = 'OVERTIME',
+  TASKS = 'TASKS',
+  PERFORMANCE = 'PERFORMANCE',
+  PAYROLL = 'PAYROLL',
+}
+
+export const reportQuerySchema = z.object({
+  type: z.nativeEnum(ReportType).default(ReportType.ATTENDANCE),
+  format: z.enum(['json', 'xlsx', 'pdf']).default('json'),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  departmentId: z.string().optional(),
+});
+
+export type ReportQueryInput = z.infer<typeof reportQuerySchema>;
+
 export const checkInSchema = z.object({
   deviceId: z.string().trim().min(2).max(128).optional(),
   notes: z.string().trim().max(250).optional(),

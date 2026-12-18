@@ -4,19 +4,30 @@ import { JAPALI_THEME } from '@hrms/shared';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { AttendanceScreen } from '../screens/AttendanceScreen';
 import { LeaveScreen } from '../screens/LeaveScreen';
+import { PayslipsScreen } from '../screens/PayslipsScreen';
 import { TasksScreen } from '../screens/TasksScreen';
+import { DocumentsScreen } from '../screens/DocumentsScreen';
+import { HomeScreen } from '../screens/HomeScreen';
 
-type TabKey = 'home' | 'attendance' | 'tasks' | 'leave' | 'profile';
+type TabKey = 'home' | 'attendance' | 'tasks' | 'leave' | 'payslips' | 'documents' | 'profile';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'home', label: 'Home' },
-  { key: 'attendance', label: 'Attendance' },
+  { key: 'attendance', label: 'Attend' },
   { key: 'tasks', label: 'Tasks' },
-  { key: 'leave', label: 'Leave' },
+  { key: 'leave', label: 'Leaves' },
+  { key: 'payslips', label: 'Payslips' },
+  { key: 'documents', label: 'Docs' },
   { key: 'profile', label: 'Profile' },
 ];
 
-export function MobileShell({ onLogout }: { onLogout: () => void }) {
+export function MobileShell({
+  userSummary,
+  onLogout,
+}: {
+  userSummary?: { employee?: { firstName?: string; designation?: string; employeeCode?: string } | null };
+  onLogout: () => void;
+}) {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
 
   return (
@@ -29,8 +40,8 @@ export function MobileShell({ onLogout }: { onLogout: () => void }) {
             resizeMode="contain"
           />
           <View>
-            <Text style={styles.headerTitle}>Smart HRMS</Text>
-            <Text style={styles.headerSub}>Japali Workforce</Text>
+            <Text style={styles.headerTitle}>Japali</Text>
+            <Text style={styles.headerSub}>Smart HRMS</Text>
           </View>
         </View>
         <TouchableOpacity onPress={onLogout} style={styles.logoutBtn}>
@@ -45,17 +56,19 @@ export function MobileShell({ onLogout }: { onLogout: () => void }) {
           <AttendanceScreen />
         ) : activeTab === 'leave' ? (
           <LeaveScreen />
+        ) : activeTab === 'payslips' ? (
+          <PayslipsScreen />
         ) : activeTab === 'tasks' ? (
           <TasksScreen />
+        ) : activeTab === 'documents' ? (
+          <DocumentsScreen />
         ) : (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>
-              {TABS.find((t) => t.key === activeTab)?.label} Workspace
-            </Text>
-            <Text style={styles.cardBody}>
-              Welcome to Japali Smart HRMS. Your daily shift and alerts appear here.
-            </Text>
-          </View>
+          <HomeScreen
+            employeeName={userSummary?.employee?.firstName ?? 'Team Member'}
+            designation={userSummary?.employee?.designation ?? 'Japali Workforce'}
+            employeeCode={userSummary?.employee?.employeeCode ?? 'JPL-0001'}
+            onNavigate={(t) => setActiveTab(t)}
+          />
         )}
       </View>
 
@@ -84,14 +97,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 10,
     backgroundColor: JAPALI_THEME.surface,
     borderBottomWidth: 1,
     borderBottomColor: JAPALI_THEME.border,
   },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headerLogo: { width: 38, height: 38, borderRadius: 8 },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: JAPALI_THEME.primary },
+  headerLogo: { width: 38, height: 38 },
+  headerTitle: { fontSize: 16, fontWeight: '800', color: JAPALI_THEME.primary },
   headerSub: { fontSize: 11, color: JAPALI_THEME.textMuted },
   logoutBtn: {
     paddingHorizontal: 12,
@@ -102,26 +115,17 @@ const styles = StyleSheet.create({
     borderColor: JAPALI_THEME.border,
   },
   logoutText: { fontSize: 12, fontWeight: '600', color: JAPALI_THEME.primary },
-  body: { flex: 1, padding: 16 },
-  card: {
-    backgroundColor: JAPALI_THEME.surface,
-    borderRadius: 14,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: JAPALI_THEME.border,
-  },
-  cardTitle: { fontSize: 18, fontWeight: '700', color: JAPALI_THEME.primary, marginBottom: 6 },
-  cardBody: { fontSize: 14, color: JAPALI_THEME.textMuted, lineHeight: 20 },
+  body: { flex: 1, padding: 14 },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: JAPALI_THEME.surface,
     borderTopWidth: 1,
     borderTopColor: JAPALI_THEME.border,
     paddingVertical: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
   },
-  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 8 },
-  tabItemActive: { backgroundColor: '#F7EDE0' },
-  tabText: { fontSize: 12, fontWeight: '500', color: JAPALI_THEME.textMuted },
-  tabTextActive: { color: JAPALI_THEME.primary, fontWeight: '700' },
+  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 10 },
+  tabItemActive: { backgroundColor: JAPALI_THEME.primary },
+  tabText: { fontSize: 11, fontWeight: '600', color: JAPALI_THEME.textMuted },
+  tabTextActive: { color: '#fff', fontWeight: '700' },
 });
